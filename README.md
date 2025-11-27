@@ -105,6 +105,13 @@ lingualink/
 └── README.md                # Project Documentation
 ```
 
+## 📚 Documentation
+Detailed documentation is available in the `docs/` directory:
+- [Project Overview](docs/PROJECT_OVERVIEW.md) – Architecture, tech stack, and data flow.
+- [Backend API](docs/BACKEND_API.md) – API endpoints, authentication, and models.
+- [ML Games Overview](docs/ML_GAMES_OVERVIEW.md) – Detailed guide to the 8 speech therapy games and their architecture.
+
+
 ## 🎮 Games Overview
 
 The platform includes 8 specialized games:

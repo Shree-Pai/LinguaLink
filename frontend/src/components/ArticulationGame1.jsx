@@ -13,6 +13,7 @@ export default function ArticulationGame1({ assignmentId, config, onComplete }) 
     const [shake, setShake] = useState(false);
     const [attackAnim, setAttackAnim] = useState(false);
     const [score, setScore] = useState(0);
+    const [useML, setUseML] = useState(true); // ML mode enabled by default
 
     // Level-specific configurations
     const levelConfig = {
@@ -49,40 +50,103 @@ export default function ArticulationGame1({ assignmentId, config, onComplete }) 
             }
         };
 
-        rec.onresult = (e) => {
+        rec.onresult = async (e) => {
             const transcript = e.results[0][0].transcript;
-            if (transcript.toLowerCase().includes(currentConfig.sound.toLowerCase())) {
-                const damage = currentConfig.damage;
-                setMonsterHealth(prev => Math.max(0, prev - damage));
-                setScore(prev => prev + damage);
-                setMessage(`⚔️ CRITICAL HIT! You said "${transcript}"! +${damage} damage!`);
 
-                // Trigger animations
-                setShake(true);
-                setAttackAnim(true);
-                setTimeout(() => {
-                    setShake(false);
-                    setAttackAnim(false);
-                }, 500);
+            if (useML) {
+                // Use ML model for evaluation
+                setMessage('🤖 Analyzing with ML...');
 
-                // Check if monster defeated
-                if (monsterHealth - damage <= 0) {
-                    setTimeout(() => {
-                        if (level === maxUnlockedLevel && level < 3) {
-                            setMaxUnlockedLevel(prev => prev + 1);
-                            alert(`🎉 Level ${level} Complete! Level ${level + 1} unlocked!`);
+                try {
+                    const token = localStorage.getItem('token');
+                    const response = await fetch('http://localhost:4000/api/ml/evaluate-text', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Authorization': `Bearer ${token}`
+                        },
+                        body: JSON.stringify({
+                            transcript: transcript,
+                            targetSound: currentConfig.sound
+                        })
+                    });
+
+                    const result = await response.json();
+
+                    if (response.ok) {
+                        // Use ML score (0-100)
+                        const mlScore = result.score;
+                        const damage = Math.round((mlScore / 100) * currentConfig.damage);
+
+                        setMonsterHealth(prev => Math.max(0, prev - damage));
+                        setScore(prev => prev + damage);
+                        setMessage(`🤖 "${transcript}" - ML Score: ${mlScore.toFixed(1)}% - ${result.feedback}`);
+
+                        // Trigger animations
+                        setShake(true);
+                        setAttackAnim(true);
+                        setTimeout(() => {
+                            setShake(false);
+                            setAttackAnim(false);
+                        }, 500);
+
+                        // Check if monster defeated
+                        if (monsterHealth - damage <= 0) {
+                            setTimeout(() => {
+                                if (level === maxUnlockedLevel && level < 3) {
+                                    setMaxUnlockedLevel(prev => prev + 1);
+                                    alert(`🎉 Level ${level} Complete! Level ${level + 1} unlocked!`);
+                                }
+                            }, 1000);
                         }
-                    }, 1000);
-                }
 
-                const token = localStorage.getItem('token');
-                apiPost('/award', {
-                    stars: level,
-                    game: '1',
-                    details: { score: score + damage, level }
-                }, token);
+                        apiPost('/award', {
+                            stars: level,
+                            game: '1',
+                            details: { score: score + damage, level, mlScore, transcript }
+                        }, token);
+                    } else {
+                        setMessage(`❌ ML Error: ${result.error}`);
+                    }
+                } catch (err) {
+                    console.error('ML evaluation error:', err);
+                    setMessage(`❌ ML unavailable. You said "${transcript}"`);
+                }
             } else {
-                setMessage(`🛡️ Blocked! You said "${transcript}". Try again with "${currentConfig.sound}"!`);
+                // Use basic word matching
+                if (transcript.toLowerCase().includes(currentConfig.sound.toLowerCase())) {
+                    const damage = currentConfig.damage;
+                    setMonsterHealth(prev => Math.max(0, prev - damage));
+                    setScore(prev => prev + damage);
+                    setMessage(`⚔️ CRITICAL HIT! You said "${transcript}"! +${damage} damage!`);
+
+                    // Trigger animations
+                    setShake(true);
+                    setAttackAnim(true);
+                    setTimeout(() => {
+                        setShake(false);
+                        setAttackAnim(false);
+                    }, 500);
+
+                    // Check if monster defeated
+                    if (monsterHealth - damage <= 0) {
+                        setTimeout(() => {
+                            if (level === maxUnlockedLevel && level < 3) {
+                                setMaxUnlockedLevel(prev => prev + 1);
+                                alert(`🎉 Level ${level} Complete! Level ${level + 1} unlocked!`);
+                            }
+                        }, 1000);
+                    }
+
+                    const token = localStorage.getItem('token');
+                    apiPost('/award', {
+                        stars: level,
+                        game: '1',
+                        details: { score: score + damage, level }
+                    }, token);
+                } else {
+                    setMessage(`🛡️ Blocked! You said "${transcript}". Try again with "${currentConfig.sound}"!`);
+                }
             }
         };
 
@@ -124,6 +188,31 @@ export default function ArticulationGame1({ assignmentId, config, onComplete }) 
                 maxUnlockedLevel={maxUnlockedLevel}
                 onSelectLevel={changeLevel}
             />
+
+            <div style={{
+                background: 'rgba(255,255,255,0.7)',
+                padding: '12px',
+                borderRadius: '12px',
+                marginBottom: '15px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                border: '2px solid #d63384'
+            }}>
+                <label style={{ fontSize: '16px', fontWeight: 'bold', color: '#d63384', display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                    <input
+                        type="checkbox"
+                        checked={useML}
+                        onChange={(e) => setUseML(e.target.checked)}
+                        style={{ marginRight: '8px', width: '18px', height: '18px', cursor: 'pointer' }}
+                    />
+                    🤖 Use ML Model
+                </label>
+                <span style={{ fontSize: '13px', color: '#666', fontStyle: 'italic' }}>
+                    {useML ? '(AI-powered pronunciation scoring)' : '(Basic word matching)'}
+                </span>
+            </div>
 
             <div style={{
                 background: 'rgba(255,255,255,0.6)',

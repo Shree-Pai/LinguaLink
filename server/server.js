@@ -444,6 +444,89 @@ io.on('connection', (socket) => {
   });
 });
 
+/* ---------- ML Service Integration ---------- */
+const axios = require('axios');
+const multer = require('multer');
+const upload = multer({ storage: multer.memoryStorage() });
+
+const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:5001';
+
+// Evaluate pronunciation with ML
+app.post('/api/ml/evaluate', authMiddleware, upload.single('audio'), async (req, res) => {
+  try {
+    const { targetSound } = req.body;
+
+    if (!req.file) {
+      return res.status(400).json({ error: 'No audio file provided' });
+    }
+
+    // Forward to ML service
+    const FormData = require('form-data');
+    const formData = new FormData();
+    formData.append('audio', req.file.buffer, {
+      filename: req.file.originalname,
+      contentType: req.file.mimetype
+    });
+    formData.append('targetSound', targetSound);
+
+    const response = await axios.post(`${ML_SERVICE_URL}/evaluate`, formData, {
+      headers: formData.getHeaders()
+    });
+
+    res.json(response.data);
+  } catch (err) {
+    console.error('ML evaluation error:', err.message);
+    res.status(500).json({ error: 'ML service error', details: err.message });
+  }
+});
+
+// Simple test evaluation (no audio needed)
+app.post('/api/ml/evaluate-simple', authMiddleware, async (req, res) => {
+  try {
+    const { targetSound } = req.body;
+
+    const response = await axios.post(`${ML_SERVICE_URL}/evaluate-simple`, {
+      targetSound
+    });
+
+    res.json(response.data);
+  } catch (err) {
+    console.error('ML evaluation error:', err.message);
+    res.status(500).json({ error: 'ML service error', details: err.message });
+  }
+});
+
+// Text-based evaluation (uses transcript from Web Speech API)
+app.post('/api/ml/evaluate-text', authMiddleware, async (req, res) => {
+  try {
+    const { transcript, targetSound } = req.body;
+
+    const response = await axios.post(`${ML_SERVICE_URL}/evaluate-text`, {
+      transcript,
+      targetSound
+    });
+
+    res.json(response.data);
+  } catch (err) {
+    console.error('ML text evaluation error:', err.message);
+    res.status(500).json({ error: 'ML service error', details: err.message });
+  }
+});
+
+// Health check for ML service
+app.get('/api/ml/health', async (req, res) => {
+  try {
+    const response = await axios.get(`${ML_SERVICE_URL}/health`);
+    res.json({ ...response.data, ml_service_url: ML_SERVICE_URL });
+  } catch (err) {
+    res.status(503).json({
+      status: 'unhealthy',
+      error: 'ML service not available',
+      ml_service_url: ML_SERVICE_URL
+    });
+  }
+});
+
 /* ---------- Start ---------- */
 server.listen(PORT, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
